@@ -110,11 +110,31 @@ function renderReview(card, review, cached = false) {
       </div>` : ''}`;
 }
 
+async function explainFunctionError(error) {
+  const response = error?.context;
+  if (!response || typeof response.json !== 'function') return error;
+  const status = Number(response.status);
+  let detail = '';
+  try {
+    const body = await response.json();
+    if (typeof body?.error === 'string') detail = body.error;
+    else if (typeof body?.error?.message === 'string') detail = body.error.message;
+    else if (typeof body?.message === 'string') detail = body.message;
+  } catch {
+    // A non-JSON or unreadable response retains the original error.
+  }
+  detail = detail.replace(/\bsk-[A-Za-z0-9_*-]+/g, '[redacted API key]')
+    .replace(/\bBearer\s+\S+/gi, 'Bearer [redacted]').slice(0, 500).trim();
+  if (!detail && !Number.isFinite(status)) return error;
+  const label = Number.isFinite(status) ? `HTTP ${status}` : 'Review service error';
+  return new Error(detail ? `${label}: ${detail}` : `${label}: ${error?.message || 'Request failed'}`);
+}
+
 async function invokeReview(changeSetId, refresh = false) {
   const { data, error } = await supabase.functions.invoke('tree-change-intelligent-review', {
     body: { action: 'review', change_set_id: changeSetId, refresh }
   });
-  if (error) throw error;
+  if (error) throw await explainFunctionError(error);
   if (data?.error) throw new Error(data.error);
   if (!data?.review) throw new Error('The intelligent review returned no review result.');
   return data;
@@ -124,7 +144,7 @@ async function invokeApproval(changeSetId) {
   const { data, error } = await supabase.functions.invoke('tree-change-intelligent-review', {
     body: { action: 'approve', change_set_id: changeSetId }
   });
-  if (error) throw error;
+  if (error) throw await explainFunctionError(error);
   if (data?.error) throw new Error(data.error);
   return data;
 }
@@ -133,7 +153,7 @@ async function invokeOverrideApproval(changeSetId, reason) {
   const { data, error } = await supabase.functions.invoke('tree-change-intelligent-review', {
     body: { action: 'override_approve', change_set_id: changeSetId, override_reason: reason }
   });
-  if (error) throw error;
+  if (error) throw await explainFunctionError(error);
   if (data?.error) throw new Error(data.error);
   return data;
 }
