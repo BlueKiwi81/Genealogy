@@ -203,3 +203,25 @@ textarea { resize: vertical; min-height: 110px; }
     page-break-inside: avoid !important;
   }
 }
+
+/* Keep long research notes, archive links and identifiers inside the person pane. */
+#appArea .workspace > .side-column,
+#personPanel {
+  min-width: 0;
+}
+#personPanel {
+  max-width: 100%;
+}
+#personPanel #personDetails {
+  min-width: 0;
+  max-width: 100%;
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
+}
+#personPanel #personDetails > *,
+#personPanel #personDetails .detail-line {
+  min-width: 0;
+}
+#personPanel #personDetails .detail-line {
+  white-space: pre-wrap;
+}
