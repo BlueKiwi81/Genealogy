@@ -1,4 +1,5 @@
 import { supabase } from './supabase-client-v1.js';
+import { mountManualNameApproval } from './manual-name-approval-v1.js?v=1';
 
 const reviewState = new Map();
 
@@ -173,6 +174,7 @@ async function runReview(changeSetId, card, button, refresh = false) {
     const result = await invokeReview(changeSetId, refresh);
     const review = result.review;
     reviewState.set(changeSetId, { review, overrideArmed: false });
+    card.querySelector('.manual-name-approval')?.remove();
     renderReview(card, review, Boolean(result.cached));
     if (review.decision === 'approve') {
       setButtonBusy(button, false, 'Confirm approve and keep');
@@ -187,6 +189,12 @@ async function runReview(changeSetId, card, button, refresh = false) {
     const message = error?.message || 'Unable to run the intelligent review.';
     reviewState.delete(changeSetId);
     renderError(card, message);
+    const anchor=card.querySelector('.tree-ai-review');
+    if (anchor) void mountManualNameApproval({supabase,anchor,changeSetId,stillCurrent:()=>card.isConnected,onApproved:()=>{
+      setPageMessage('Approved manually. Only the selected names were applied.', 'success');
+      document.dispatchEvent(new CustomEvent('genealogy:tree-suggestions-updated'));
+      document.dispatchEvent(new CustomEvent('genealogy:known-as-updated'));
+    }});
     setButtonBusy(button, false, 'Try intelligent review again');
     setPageMessage(message, 'error');
   }

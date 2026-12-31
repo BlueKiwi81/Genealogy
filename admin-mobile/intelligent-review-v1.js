@@ -1,5 +1,6 @@
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.112.3/+esm';
 import './selective-tree-approval-v1.js';
+import { explainEdgeError, mountManualNameApproval } from '../manual-name-approval-v1.js?v=1';
 
 const SUPABASE_URL = 'https://jkakvpsiiffnidggcqzc.supabase.co';
 const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_h_0XIxzs33psSZTyKPGr8w_aJoVLw92';
@@ -34,7 +35,7 @@ async function runContribution(action, contributionId, extra = {}) {
   const { data, error } = await withTimeout(supabase.functions.invoke('contribution-intelligent-review', {
     body: { action, contribution_id: contributionId, ...extra },
   }), 'The intelligent review');
-  if (error) throw error;
+  if (error) throw await explainEdgeError(error);
   if (data?.error) throw new Error(data.error);
   return data;
 }
@@ -43,7 +44,7 @@ async function runTreeChange(action, changeSetId, extra = {}) {
   const { data, error } = await withTimeout(supabase.functions.invoke('tree-change-intelligent-review', {
     body: { action, change_set_id: changeSetId, ...extra },
   }), 'The intelligent tree review');
-  if (error) throw error;
+  if (error) throw await explainEdgeError(error);
   if (data?.error) throw new Error(data.error);
   return data;
 }
@@ -86,7 +87,8 @@ function renderReview(review, error = '', kind = '') {
   if (error) {
     box.className = 'mobile-intelligent-review error';
     box.setAttribute('role', 'alert');
-    box.innerHTML = `<strong>Intelligent review could not finish on this screen</strong><p>${esc(error)}</p>`;
+    box.innerHTML = `<strong>Intelligent review could not finish</strong><p>${esc(error)}</p><p>No changes were applied by this failed review.</p>`;
+    window.requestAnimationFrame(() => box.scrollIntoView({ block: 'nearest', behavior: 'smooth' }));
     return;
   }
   const rows = proposalRows(review);
@@ -144,6 +146,10 @@ function prepareApprovalButtons() {
   if (contributionButton && !contributionButton.dataset.aiReviewState) setReviewButtonState(contributionButton, 'contribution', 'idle');
   const treeButton = document.getElementById('approveTreeButton');
   if (treeButton && !treeButton.dataset.aiReviewState) setReviewButtonState(treeButton, 'tree_change', 'idle');
+  if (treeButton && currentTreeChangeId && ['idle','error'].includes(treeButton.dataset.aiReviewState)) {
+    const id = currentTreeChangeId;
+    void mountManualNameApproval({supabase,anchor:treeButton.parentElement,changeSetId:id,stillCurrent:()=>currentTreeChangeId===id && ['idle','error'].includes(treeButton.dataset.aiReviewState),onApproved:()=>{ document.getElementById('closeDetail')?.click(); document.getElementById('refreshButton')?.click(); }});
+  }
 }
 
 installStyles();
@@ -178,13 +184,19 @@ document.addEventListener('click', (event) => {
 async function requestReview(kind, id, button, refresh = false) {
   const key = reviewKey(kind, id);
   setReviewButtonState(button, kind, 'running');
+  if (kind === 'tree_change') {
+    document.getElementById('detailBody')?.querySelector('.manual-name-approval')?.remove();
+    if (button?.parentElement) delete button.parentElement.dataset.manualNameMounted;
+  }
   renderProgress();
   try {
     const result = kind === 'tree_change'
       ? await runTreeChange('review', id, refresh ? { refresh: true } : {})
       : await runContribution('review', id, refresh ? { refresh: true } : {});
     if (currentReviewKey() !== key) return;
+    if (!result?.review) throw new Error('The intelligent review returned no review result.');
     currentReview = result.review;
+    document.getElementById('detailBody')?.querySelector('.manual-name-approval')?.remove();
     renderReview(currentReview, '', kind);
     if (kind === 'tree_change') {
       document.dispatchEvent(new CustomEvent('genealogy:tree-intelligent-review-rendered', {
@@ -196,6 +208,7 @@ async function requestReview(kind, id, button, refresh = false) {
     if (currentReviewKey() !== key) return;
     renderReview(null, error?.message || 'Unable to complete intelligent review.', kind);
     setReviewButtonState(button, kind, 'error');
+    prepareApprovalButtons();
   }
 }
 
@@ -236,7 +249,8 @@ document.addEventListener('click', async (event) => {
     }
 
     setReviewButtonState(button, 'tree_change', 'applying');
-    await runTreeChange('approve', currentTreeChangeId);
+    const result = await runTreeChange('approve', currentTreeChangeId);
+    if (result?.status !== 'approved') throw new Error('Approval was not confirmed. Reload the queue before trying again.');
     document.getElementById('closeDetail')?.click();
     document.getElementById('refreshButton')?.click();
   } catch (error) {
@@ -257,3 +271,14 @@ document.addEventListener('click', async (event) => {
   button.disabled = true;
   await requestReview(kind, id, primary, true);
 }, true);
+
+document.getElementById('checkTreeAIConnection')?.addEventListener('click', async (event) => {
+  const button=event.currentTarget, status=document.getElementById('treeAIConnectionStatus');
+  button.disabled=true; status.textContent='Testing AI review with synthetic information (no family data)...';
+  try {
+    const result=await runTreeChange('check_connection', '');
+    if (!result?.ok) throw new Error('The review service did not confirm readiness.');
+    status.textContent='AI review connection is working.';
+  } catch(error) { status.textContent=error?.message || 'AI review connection failed.'; }
+  finally {button.disabled=false;}
+});
