@@ -33,10 +33,12 @@ function roleLabel(role) {
   if (role === 'mother') return t('mother','moeder');
   return t('parent','ouer');
 }
-function childLinks(personId) {
+function childLinks(personId, relationshipId) {
+  if (!relationshipId) return [];
   return state.relationships.filter((r) => active(r)
     && r.relationship_type === 'parent'
     && r.person1_id === personId
+    && r.id === relationshipId
     && uncertain(r));
 }
 function frontierFor(person, childId) {
@@ -68,9 +70,9 @@ function resolutionDetail(person, child, relationship, candidate = null) {
   };
 }
 
-function showDialog(personId) {
+function showDialog(personId, relationshipId) {
   const person = state.people.get(personId);
-  const links = childLinks(personId);
+  const links = childLinks(personId, relationshipId);
   if (!person || !links.length) return;
   closeDialog();
 
@@ -95,7 +97,7 @@ function showDialog(personId) {
   backdrop.className = 'person-uncertainty-backdrop';
   backdrop.innerHTML = `<section class="person-uncertainty-dialog" role="dialog" aria-modal="true" aria-labelledby="personUncertaintyTitle">
     <header><div><p class="eyebrow">${t('Evidence boundary','Bewysgrens')}</p><h3 id="personUncertaintyTitle">${t('Why is there a question mark here?','Waarom is hier ’n vraagteken?')}</h3></div><button type="button" aria-label="${t('Close','Sluit')}">×</button></header>
-    <div class="person-uncertainty-body"><p class="person-uncertainty-intro">${t('There is one question mark for this person, even when several research notes sit behind it. The marker means the family link is still provisional; the details below combine the current working hypothesis and any competing research-frontier leads.','Daar is een vraagteken vir hierdie persoon, selfs wanneer verskeie navorsingsnotas daaragter lê. Die merker beteken dat die familieskakel nog voorlopig is; die besonderhede hieronder kombineer die huidige werkende hipotese en enige mededingende navorsingsfront-leidrade.')}</p>${cards}</div>
+    <div class="person-uncertainty-body"><p class="person-uncertainty-intro">${t('This question mark belongs to the parent-child link shown in this fan wedge, not to the person or other family relationships. Other evidence gaps remain in the individual profile.','Hierdie vraagteken behoort aan die ouer-kind-skakel wat in hierdie waaiersegment gewys word, nie aan die persoon of ander familieverhoudings nie. Ander onsekerhede bly in die individuele profiel.')}</p>${cards}</div>
   </section>`;
   backdrop.addEventListener('click', (event) => { if (event.target === backdrop) closeDialog(); });
   backdrop.querySelector('header button')?.addEventListener('click', closeDialog);
@@ -127,7 +129,7 @@ function showDialog(personId) {
   backdrop.querySelector('header button')?.focus();
 }
 
-function makeMarker(node, personId) {
+function makeMarker(node, personId, relationshipId) {
   let marker = node.querySelector(':scope .person-unified-uncertainty-marker');
   if (marker) return marker;
   const ns = 'http://www.w3.org/2000/svg';
@@ -141,7 +143,7 @@ function makeMarker(node, personId) {
   const text = document.createElementNS(ns,'text');
   text.setAttribute('x','0'); text.setAttribute('y','21'); text.setAttribute('text-anchor','middle'); text.setAttribute('pointer-events','none'); text.textContent='?';
   marker.append(circle,text);
-  const activate = (event) => { event?.preventDefault?.(); event?.stopPropagation?.(); showDialog(personId); };
+  const activate = (event) => { event?.preventDefault?.(); event?.stopPropagation?.(); showDialog(personId, relationshipId); };
   marker.addEventListener('click',activate);
   marker.addEventListener('keydown',(event) => { if (event.key === 'Enter' || event.key === ' ') activate(event); });
   (node.querySelector('.fan-marker-host') || node).appendChild(marker);
@@ -153,14 +155,15 @@ function decorate() {
   if (!state.loaded || !canvas) return;
   canvas.querySelectorAll('.person-node[data-person-id]').forEach((node) => {
     const personId = node.dataset.personId;
-    const links = childLinks(personId);
+    const relationshipId = node.dataset.lineageRelationshipId;
+    const links = childLinks(personId, relationshipId);
     if (!links.length) {
       node.classList.remove('person-uncertainty-consolidated');
       node.querySelectorAll('.person-unified-uncertainty-marker').forEach((marker) => marker.remove());
       return;
     }
     node.classList.add('person-uncertainty-consolidated');
-    makeMarker(node,personId);
+    makeMarker(node,personId,relationshipId);
   });
 }
 function schedule(delay=20) { window.clearTimeout(timer); timer=window.setTimeout(decorate,delay); }

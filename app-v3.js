@@ -637,6 +637,8 @@ function renderWedge(ns, entry, frontierItems, slot, level, innerRadius, outerRa
     evidenceStyle(path, entry.relationship?.source_status || item.source_status);
     group.classList.add('person-node');
     group.dataset.personId = item.id;
+    // Bind evidence markers to the actual edge represented by this wedge.
+    if (entry.relationship?.id) group.dataset.lineageRelationshipId = entry.relationship.id;
     group.setAttribute('aria-label', canonicalName(item));
     group.setAttribute('tabindex', '0');
     group.setAttribute('role', 'button');

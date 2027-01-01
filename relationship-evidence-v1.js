@@ -156,8 +156,9 @@ function postProcessDetails() {
   }
 }
 
-function uncertainParentLinks(personId) {
-  return childEntries(personId).filter((entry) => uncertain(entry.relationship.source_status));
+function uncertainParentLinks(personId, relationshipId = null) {
+  return childEntries(personId).filter((entry) => uncertain(entry.relationship.source_status)
+    && (relationshipId === null || entry.relationship.id === relationshipId));
 }
 
 function closeDialog() {
@@ -170,10 +171,10 @@ function roleFor(person) {
   return 'parent';
 }
 
-function showUncertainty(personId) {
+function showUncertainty(personId, relationshipId = null) {
   const person = getPerson(personId);
   if (!person) return;
-  const links = uncertainParentLinks(personId);
+  const links = uncertainParentLinks(personId, relationshipId);
   if (!links.length) return;
   closeDialog();
 
@@ -208,7 +209,9 @@ function markerHost(node) {
 }
 
 function decorateFanNode(node, personId) {
-  const links = uncertainParentLinks(personId);
+  const relationshipId = node.dataset.lineageRelationshipId;
+  // A centre node does not represent a parent-child edge; collateral links stay in the profile.
+  const links = relationshipId ? uncertainParentLinks(personId, relationshipId) : [];
   const existing = node.querySelector('.relationship-uncertainty-marker');
   if (!links.length) { existing?.remove(); return; }
   if (existing) return;
@@ -235,7 +238,7 @@ function decorateFanNode(node, personId) {
   const activate = (event) => {
     event?.preventDefault?.();
     event?.stopPropagation?.();
-    showUncertainty(personId);
+    showUncertainty(personId, relationshipId);
   };
   marker.addEventListener('click', activate);
   marker.addEventListener('keydown', (event) => {
